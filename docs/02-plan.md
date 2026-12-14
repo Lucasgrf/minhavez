@@ -85,7 +85,7 @@ This is a conceptual model; physical keys, indexes, retention, and constraints w
 | Migrations & queues | Alembic, Celery, Celery Beat, Redis | Controlled schema evolution and scheduled/async tasks |
 | Persistence & storage | Managed PostgreSQL (Supabase/Neon + JSONB) + Cloudflare R2 | Transactional integrity, managed backups, 5-year raw original archive |
 | Frontend & auth | Next.js App Router (Vercel), TypeScript, Tailwind, Magic Link + RBAC | SSR/ISR zero-PII SEO (`pt-BR` UI) with minimal private auth |
-| Models & budget | Google Gemini API (`Flash-Lite`/`Flash` + `Pro`, zero-training tier, US\$ 15–30/mo cap) | Cost-controlled extraction behind a swappable LLM port |
+| Models & budget | Google Gemini API (`gemini-3.5-flash-lite` + `gemini-4-hydrogen`, zero-training tier, US\$ 15–30/mo cap) | Cost-controlled extraction behind a swappable LLM port |
 | Evals & tests | `pytest`, `Ruff`, `mypy`, Golden Set runner | Reproducible per-field regression gating |
 | Observability | Langfuse, Sentry (90-day zero-PII retention) | LLM cost/quality traces and application errors |
 | Email | Resend | Transactional alerts and Magic Link auth |

@@ -24,7 +24,7 @@
 
 ## 2. Planned Stack & Package Management
 
-- **Backend, pipeline, evals:** Python 3.12+, **`uv`**, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, Celery + Celery Beat + Redis, managed PostgreSQL (Supabase/Neon) + JSONB, Cloudflare R2 (object storage), `httpx`, `pytest`, `Ruff`, `mypy` (strict), Google Gemini API (`Flash-Lite`/`Flash` + `Pro`, paid zero-training tier, US\$ 15–30/month cap), Resend (email + Magic Link auth), Langfuse, Sentry.
+- **Backend, pipeline, evals:** Python 3.12+, **`uv`**, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, Celery + Celery Beat + Redis, managed PostgreSQL (Supabase/Neon) + JSONB, Cloudflare R2 (object storage), `httpx`, `pytest`, `Ruff`, `mypy` (strict), Google Gemini API (`gemini-3.5-flash-lite` + `gemini-4-hydrogen`, paid zero-training tier, US\$ 15–30/month cap), Resend (email + Magic Link auth), Langfuse, Sentry.
 - **Frontend (M3+):** Next.js (App Router, SSR/ISR on Vercel), TypeScript, Tailwind CSS. **Always detect the existing lockfile/package manager** (`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `bun.lockb`) before choosing or running a JS package manager.
 - **Local infra:** Docker Compose (`docker-compose.yml`) with PostgreSQL 16 and Redis 7.
 

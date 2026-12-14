@@ -1,6 +1,6 @@
 # SDD Implementation Backlog — MinhaVez
 
-**Status:** **M0 complete and validated** against 1 week of real DOU/INLABS editions (`2026-12-07` to `2026-12-13`, `3,246` articles segmented); ready to begin **M1 (Golden Set v0 & Baseline)**.  
+**Status:** **M0 complete and validated**; **M1 engineering/tooling (`M1.1`–`M1.3`) complete** (`v1.0.0` schema, Gemini `3.5-flash-lite` / `4-hydrogen` structured extractor + deterministic review gate, per-field eval metrics, `evals/annotation_guide.md`, and stratified sampler CLI `sample-m1`). **M1.4** (live ~100-act Golden Set annotation & baseline run) awaits `LLM_API_KEY`.  
 M1–M8 check-boxes indicate upcoming implementation work. Ordering follows milestones **M0–M8**.
 
 ## Stage A — Finalize Specification and Open Decisions (Completed 2026-12-14)
@@ -31,15 +31,15 @@ M1–M8 check-boxes indicate upcoming implementation work. Ordering follows mile
 
 ## M1 — Golden Set v0 and Baseline
 
-- [ ] Lock versioned extraction schema aligned with `01-specification.md`.
-- [ ] Write annotation guidelines for `tipo_ato`, `pessoas[]`, `classificacao`, `tipo_vaga`, `ato_referenciado`, and `trecho_fonte`.
-- [ ] Annotate ~100 real DOU acts with dual review.
-- [ ] Oversample rectifications, annulments, long lists, broken tables, accents/particles, homonyms, and quotas.
-- [ ] Populate `evals/` dataset versions and reproduction instructions (without committing PII or unrestricted raw dumps if restricted).
-- [ ] Implement baseline extractor and deterministic validator.
-- [ ] Measure per-field metrics defined in `01-specification.md`.
-- [ ] Set numeric regression tolerances based on observed M1 baseline.
-- [ ] Publish baseline metrics table and reproduction steps in `README.md`.
+- [x] Lock versioned extraction schema aligned with `01-specification.md` (`SCHEMA_VERSION = "v1.0.0"` in `src/minhavez/domain/extraction.py`).
+- [x] Write annotation guidelines for `tipo_ato`, `pessoas[]`, `classificacao`, `tipo_vaga`, `ato_referenciado`, and `trecho_fonte` ([`evals/annotation_guide.md`](../evals/annotation_guide.md)).
+- [ ] Annotate ~100 real DOU acts with dual review (pending live review of sampled `m1_candidates.jsonl` once `LLM_API_KEY` is configured).
+- [x] Oversample rectifications, annulments, long lists, broken tables, accents/particles, homonyms, and quotas (`minhavez.cli sample-m1` stratified sampler verified against 5 archived DOU ZIPs into gitignored `data/processed/m1_candidates.jsonl`).
+- [ ] Populate `evals/` dataset versions and reproduction instructions (without committing PII or unrestricted raw dumps if restricted; pending M1.4 annotation completion).
+- [x] Implement baseline extractor (`GeminiExtractorAdapter`, `TieredExtractionService`, SHA-256 cache) and deterministic validator (`validate_extraction`).
+- [ ] Measure per-field metrics defined in `01-specification.md` (metrics & `--evaluate` runner in `evals/metrics.py` & `evals/runner.py` ready; awaiting `LLM_API_KEY`).
+- [ ] Set numeric regression tolerances based on observed M1 baseline (pending M1.4 measurement).
+- [ ] Publish baseline metrics table and reproduction steps in `README.md` (pending M1.4 measurement).
 
 **Acceptance:** Versioned Golden Set, reproducible baseline extractor, and data-backed regression tolerances.  
 **Dependencies:** M0 samples and Stage A schema sign-off.
