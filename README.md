@@ -1,68 +1,87 @@
 # MinhaVez
 
-> **Rastreador da fila de nomeação de concursos públicos com extração estruturada por IA.**
+> **Civil-service appointment queue tracker powered by structured AI extraction from Brazilian Official Gazettes.**
 
-O **MinhaVez** lê os Diários Oficiais diariamente (começando pelo **DOU / INLABS**), extrai de forma estruturada os atos de **nomeação, convocação, retificação e tornar sem efeito** usando modelos de linguagem com *structured outputs*, resolve a posição atual da fila por concurso/cargo e notifica quem está aguardando convocação quando a sua vez se aproxima.
+**MinhaVez** reads Brazilian Official Gazettes daily (starting with **DOU / INLABS**), extracts **appointment (`nomeacao`), summons (`convocacao`), rectification (`retificacao`), and annulment (`tornar_sem_efeito`)** acts using LLMs with *structured outputs*, resolves current queue ranks per exam/role/locality/vacancy type, and notifies subscribers when their turn approaches.
 
-> **Status:** Em construção (M0/M1 — especificação arquitetural, pipeline de extração e Golden Set de Evals).
-
----
-
-## Por que este projeto existe
-
-Quem é aprovado em concurso público — especialmente em cadastro reserva — passa meses ou anos acompanhando PDFs extensos do Diário Oficial. Buscas genéricas por palavra-chave não resolvem retificações nem respondem à pergunta central: **"até qual classificação esse concurso já convocou?"**.
-
-O MinhaVez transforma textos oficiais não estruturados em uma **fila auditável por concurso, cargo, localidade e tipo de vaga**, combinando engenharia de dados, IA em produção com controle explícito de incerteza e SEO programático.
+> **Status:** Harness and Stage A specification/ADRs approved (`2026-12-14`); ready to begin **M0 (Source Validation)** and **M1 (Golden Set v0 & Baseline)**.
 
 ---
 
-## Arquitetura Planejada
+## Why This Project Exists
+
+Approved civil-service candidates — especially those on reserve lists (*cadastro reserva*) — spend months or years manually scanning lengthy Official Gazette PDFs. Generic keyword searches fail to resolve rectifications or answer the core question: **"Up to which rank has this exam already called?"**
+
+MinhaVez turns unstructured official publications into an **auditable queue per exam, role, locality, and vacancy type**, combining data engineering, production AI with explicit uncertainty controls, and zero-PII programmatic SEO.
+
+---
+
+## Planned Architecture
 
 ```mermaid
 flowchart LR
-    DOU["DOU / INLABS\n(e Querido Diário)"] -->|Coleta diária| SEG["Segmentador\n(Regras & Regex)"]
-    SEG -->|Triagem barata| EXT["Extrator LLM\n(Structured Outputs + Pydantic)"]
-    EXT -->|Score de confiança| VAL["Validador & Regras\n(Classificação / Cargo / Hash)"]
-    VAL -->|Alta confiança| DB[(PostgreSQL + JSONB)]
-    VAL -->|Baixa confiança| REV["Fila de Revisão Humana"]
+    DOU["DOU / INLABS\n(and Querido Diário later)"] -->|Daily ingestion| SEG["Segmenter\n(Rules & Regex)"]
+    SEG -->|Low-cost triage| EXT["LLM Extractor\n(Structured Outputs + Pydantic)"]
+    EXT -->|Confidence score| VAL["Validator & Rules\n(Rank / Role / Hash)"]
+    VAL -->|High confidence| DB[(PostgreSQL + JSONB)]
+    VAL -->|Low confidence| REV["Review Queue"]
     REV --> DB
     DB --> API["FastAPI + SQLAlchemy 2"]
-    DB --> NOTIF["Alertas (E-mail / Telegram)"]
+    DB --> NOTIF["Alerts (Email / Telegram)"]
     API --> WEB["Next.js App Router (SSR / ISR)"]
     EVALS["evals/ Golden Set\n(CI Regression Gate)"] -.->|pytest + Langfuse| EXT
 ```
 
 ---
 
-## Decisões de Engenharia & IA em Produção
+## Engineering & Production AI Decisions (`ADR-001`–`ADR-006` Accepted)
 
-- **Monólito Python no Backend (`ADR-001`):** Pipeline de coleta/IA, workers e API REST no mesmo repositório (`Python 3.12+`, `FastAPI`, `Pydantic`, `SQLAlchemy 2`, `Celery + Redis`), compartilhando modelos de dados e banco PostgreSQL.
-- **Extração Estruturada + Controle de Incerteza:** Toda extração segue JSON Schema estrito com *score* de confiança. Extrações ambíguas ou abaixo do limiar vão automaticamente para uma fila de revisão humana antes de disparar alertas.
-- **Golden Set & Gate de Evals no CI (`evals/`):** Conjunto anotado de atos reais medindo precisão por campo; regressões na extração bloqueiam o merge no GitHub Actions.
-- **Observabilidade & Controle de Custo:** Tracing por ato no **Langfuse** (prompt, versão do modelo, latência, custo e resultado) + triagem prévia por regras determinísticas e cache por hash do documento.
-- **LGPD por Design:** Páginas públicas indexáveis exibem apenas posições agregadas da fila (sem nomes indexáveis); vínculos individuais do usuário permanecem privados e com exclusão completa sob demanda.
+- **Modular Python Backend (`ADR-001`):** Ingestion/AI pipeline, workers, and REST API live in the same Python 3.12+ repository (`uv`, `FastAPI`, `Pydantic`, `SQLAlchemy 2`, `Celery + Redis`), sharing domain models and managed PostgreSQL.
+- **Managed Persistence & R2 Storage (`ADR-002`):** Managed PostgreSQL (Supabase/Neon) as domain source of truth (+ JSONB audit trail) paired with private Cloudflare R2 storage for raw official originals (5-year archive retention).
+- **Structured Extraction + Conservative Review Gate (`ADR-004`):** Google Gemini API (`Flash-Lite`/`Flash` + `Pro`, paid zero-training tier, US\$ 15–30/month cap) with strict JSON Schema, per-field confidence, and verbatim `trecho_fonte`. `retificacao`, `tornar_sem_efeito`, missing `concurso_ref`, count mismatches, and low-confidence outputs always route to `pending_review`.
+- **Golden Set & CI Eval Gate (`evals/`):** Annotated set of real gazette acts measuring per-field accuracy and recall; extraction regressions block merges in GitHub Actions. (Current `evals/` contains offline synthetic smoke tests only; M1 defines the first real baseline.)
+- **Observability & Cost Control:** One **Langfuse** trace per act (prompt, model version, latency, cost, validation outcome) + deterministic pre-LLM triage and hash-based caching.
+- **LGPD Privacy & Auth (`ADR-005`):** Indexable public pages on Vercel (Next.js SSR/ISR) display only aggregated queue ranks (zero candidate names); private user subscriptions use Magic Link auth + RBAC review separation and support immediate on-demand account deletion.
 
 ---
 
-## Stack
+## Planned Stack
 
-| Camada | Tecnologias |
+| Layer | Technologies |
 | :--- | :--- |
-| **Coleta, IA & Evals** | Python 3.12+, Pydantic, httpx, pytest, Structured Outputs, Langfuse |
-| **API & Orquestração** | FastAPI, SQLAlchemy 2, Alembic, Celery + Celery Beat + Redis |
-| **Frontend & SEO** | Next.js (App Router, SSR/ISR), TypeScript, Tailwind CSS |
-| **Banco de Dados** | PostgreSQL (relacional + JSONB para auditoria de extrações) |
-| **Observabilidade & Alertas** | Langfuse, Sentry, Resend (e-mail transacional), Telegram Bot |
-| **CI/CD & Infra** | GitHub Actions (`pytest`, `Ruff`, `mypy`, `evals`), Docker, Vercel |
+| **Ingestion, AI & Evals** | Python 3.12+, `uv`, Pydantic v2, httpx, pytest, Google Gemini API (Structured Outputs), Langfuse |
+| **API & Orchestration** | FastAPI, SQLAlchemy 2, Alembic, Celery + Celery Beat + Redis |
+| **Frontend & SEO** | Next.js (App Router, SSR/ISR), TypeScript, Tailwind CSS (end-user UI in `pt-BR`) |
+| **Database & Storage** | Managed PostgreSQL (Supabase/Neon + JSONB) + Cloudflare R2 (S3-compatible raw originals) |
+| **Observability & Alerts** | Langfuse, Sentry, Resend (transactional email & Magic Link), Telegram Bot |
+| **CI/CD & Infra** | GitHub Actions (`pytest`, `Ruff`, `mypy`, `evals`), Docker Compose on VPS (backend/workers), Vercel (Next.js) |
 
 ---
 
-## Roadmap
+## Agent Harness & Contribution Guides
 
-- [ ] **M0 · Validação da Fonte:** Coletor diário do DOU (INLABS) separando atos de pessoal.
-- [ ] **M1 · Golden Set v0:** 100 atos anotados manualmente + baseline medido no `README.md`.
-- [ ] **M2 · Pipeline Diário:** Coleta, triagem, extração, validação e persistência rodando autonomamente.
-- [ ] **M3 · Produto MVP:** Páginas públicas SSR/ISR no Next.js, inscrição de usuários e alertas por e-mail.
-- [ ] **M4 · Qualidade & Observabilidade:** Gate de evals no CI, painel de revisão humana, Langfuse e monitoramento de custo.
-- [ ] **M5 · Comunidade:** Bot no Telegram para grupos de aprovados.
-- [ ] **M6 · Expansão:** Diários Estaduais e Municipais via API do Querido Diário.
+- **Root Agent Instructions:** [`AGENTS.md`](./AGENTS.md)
+- **ADLC & Harness Guide:** [`docs/04-adlc-and-harness.md`](./docs/04-adlc-and-harness.md)
+- **Git, CI & GitHub Project Workflow:** [`docs/05-git-and-github-workflow.md`](./docs/05-git-and-github-workflow.md)
+- **Skills Catalog (27 skills):** [`.agents/skills/SKILLS_INDEX.md`](./.agents/skills/SKILLS_INDEX.md)
+
+Run the full offline local harness gate:
+
+```bash
+uv sync --dev
+make check
+```
+
+---
+
+## Roadmap (M0–M8 to Full Live Production)
+
+- [ ] **M0 · Source Validation:** Daily DOU (INLABS) collector archiving originals with SHA-256 and splitting personnel acts.
+- [ ] **M1 · Golden Set v0 & Baseline:** ~100 manually annotated real acts + reproducible baseline metrics published in `README.md`.
+- [ ] **M2 · Daily Pipeline:** Autonomous daily collection, triage, extraction, validation, and PostgreSQL persistence.
+- [ ] **M3 · MVP Product:** Public Next.js SSR/ISR pages (zero PII), private subscriptions, email alerts, and review console.
+- [ ] **M4 · Quality & Observability:** CI eval regression gate, Langfuse per-act tracing, Sentry errors, cost caps, and operational alerts.
+- [ ] **M5 · Production Hardening & Staging:** Staging soak tests, backup/restore drills, load/concurrency verification, and LGPD audit.
+- [ ] **M6 · Public Launch & Community:** Production launch with real users, feedback loop, and opt-in Telegram community bot.
+- [ ] **M7 · Multi-Source Expansion:** State Gazettes (DOE) and municipal gazettes via Querido Diário API.
+- [ ] **M8 · Full Production Stability & Portfolio Release:** Sustained real-user SLA verification, end-to-end audit, and documented eval case study.
