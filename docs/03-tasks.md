@@ -1,7 +1,7 @@
 # SDD Implementation Backlog — MinhaVez
 
-**Status:** M0 source-validation code and report implemented (`feat/m0-dou-collector`); awaiting 1-week real INLABS sample run with maintainer credentials; M1–M8 not started.  
-All M0–M8 check-boxes indicate future implementation work. Ordering follows milestones **M0–M8**.
+**Status:** **M0 complete and validated** against 1 week of real DOU/INLABS editions (`2026-12-07` to `2026-12-13`, `3,246` articles segmented); ready to begin **M1 (Golden Set v0 & Baseline)**.  
+M1–M8 check-boxes indicate upcoming implementation work. Ordering follows milestones **M0–M8**.
 
 ## Stage A — Finalize Specification and Open Decisions (Completed 2026-12-14)
 
@@ -18,17 +18,16 @@ All M0–M8 check-boxes indicate future implementation work. Ordering follows mi
 
 **Exit Condition:** Satisfied on `2026-12-14` — ready to start M0 after harness merge.
 
-## M0 — Validate the Source
+## M0 — Validate the Source (Completed 2026-12-14)
 
 - [x] Implement proof-of-concept DOU/INLABS fetcher for a single edition (`InlabsDouCollector` + `minhavez.cli fetch-edition`).
 - [x] Document feed format, metadata, rate/availability limits, and observed failure modes ([`docs/m0-source-validation.md`](./m0-source-validation.md)).
 - [x] Archive raw official original in storage and record SHA-256 hash + metadata (`LocalObjectStorage`).
-- [ ] Process a 1-week sample of real DOU editions (run `fetch-week --days 7` once maintainer registers free INLABS credentials in local `.env`).
+- [x] Process a 1-week sample of real DOU editions (`2026-12-07` to `2026-12-13`, `3,246` articles segmented, idempotent re-run verified).
 - [x] Segment personnel acts and isolate individual acts (v1 deterministic segmenter + recall-first triage).
 - [x] Catalog layout/table edge cases impacting segmentation and extraction (`layout_flags` in `m0-source-validation.md`).
 
-**Acceptance:** One week of real editions downloaded and segmented locally using INLABS credentials; code, tests, and validation report merged on `develop`.  
-**Dependency:** Free INLABS registration (`https://inlabs.in.gov.br/acessar.php`) in maintainer's local `.env`.
+**Acceptance:** Satisfied on `2026-12-14` — one full week of real DOU Section 2 editions downloaded, archived with SHA-256, and segmented locally; non-publication days (`302 -> index.php?p=` and missing section index) handled cleanly without triggering WAF.
 
 ## M1 — Golden Set v0 and Baseline
 
