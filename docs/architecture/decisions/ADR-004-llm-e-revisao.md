@@ -10,7 +10,7 @@ Official gazette acts vary widely in phrasing and table layout. Extraction error
 
 ## Decision
 
-Use deterministic rules for pre-filtering and validation, structured outputs via **Google Gemini API** (paid zero-training tier behind a swappable LLM port: **Flash-Lite / Flash** for triage and simple acts, **Pro** for hard cases/fallbacks), and per-field confidence for routing, bounded by an initial **US$ 15–30/month** spend cap with circuit breaker.
+Use deterministic rules for pre-filtering and validation, structured outputs via **Google Gemini API** (paid zero-training tier behind a swappable LLM port: **`gemini-3.5-flash-lite`** for triage and simple acts, **`gemini-4-hydrogen`** for hard cases/fallbacks — replacing deprecated `2.5` series), and per-field confidence for routing, bounded by an initial **US$ 15–30/month** spend cap with circuit breaker.
 
 Apply a **conservative mandatory `pending_review` gate**:
 - The LLM never writes directly to the public queue or dispatches alerts.
