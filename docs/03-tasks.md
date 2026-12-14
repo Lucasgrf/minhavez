@@ -1,6 +1,6 @@
 # SDD Implementation Backlog — MinhaVez
 
-**Status:** Stage A decisions approved (`2026-12-14`); M0–M8 implementation has not started yet.  
+**Status:** M0 source-validation code and report implemented (`feat/m0-dou-collector`); awaiting 1-week real INLABS sample run with maintainer credentials; M1–M8 not started.  
 All M0–M8 check-boxes indicate future implementation work. Ordering follows milestones **M0–M8**.
 
 ## Stage A — Finalize Specification and Open Decisions (Completed 2026-12-14)
@@ -20,15 +20,15 @@ All M0–M8 check-boxes indicate future implementation work. Ordering follows mi
 
 ## M0 — Validate the Source
 
-- [ ] Implement proof-of-concept DOU/INLABS fetcher for a single edition.
-- [ ] Document feed format, metadata, rate/availability limits, and observed failure modes.
-- [ ] Archive raw official original in storage and record SHA-256 hash + metadata.
-- [ ] Process a 1-week sample of real DOU editions.
-- [ ] Segment personnel acts and isolate individual acts (v1).
-- [ ] Catalog layout/table edge cases impacting segmentation and extraction.
+- [x] Implement proof-of-concept DOU/INLABS fetcher for a single edition (`InlabsDouCollector` + `minhavez.cli fetch-edition`).
+- [x] Document feed format, metadata, rate/availability limits, and observed failure modes ([`docs/m0-source-validation.md`](./m0-source-validation.md)).
+- [x] Archive raw official original in storage and record SHA-256 hash + metadata (`LocalObjectStorage`).
+- [ ] Process a 1-week sample of real DOU editions (run `fetch-week --days 7` once maintainer registers free INLABS credentials in local `.env`).
+- [x] Segment personnel acts and isolate individual acts (v1 deterministic segmenter + recall-first triage).
+- [x] Catalog layout/table edge cases impacting segmentation and extraction (`layout_flags` in `m0-source-validation.md`).
 
-**Acceptance:** One week of editions downloaded and segmented reliably; access constraints documented.  
-**Dependency:** Stage A confirmation of DOU/INLABS access terms.
+**Acceptance:** One week of real editions downloaded and segmented locally using INLABS credentials; code, tests, and validation report merged on `develop`.  
+**Dependency:** Free INLABS registration (`https://inlabs.in.gov.br/acessar.php`) in maintainer's local `.env`.
 
 ## M1 — Golden Set v0 and Baseline
 
