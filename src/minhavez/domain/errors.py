@@ -1,4 +1,4 @@
-"""Typed domain exceptions for Official Gazette collection and archival."""
+"""Typed domain exceptions for Official Gazette collection, storage, and LLM extraction."""
 
 from __future__ import annotations
 
@@ -8,11 +8,11 @@ class SourceError(Exception):
 
 
 class SourceAuthError(SourceError):
-    """Authentication against an official gazette portal failed or expired."""
+    """Authentication against an official gazette or LLM portal failed or was rejected."""
 
 
 class SourceUnavailableError(SourceError):
-    """Official gazette portal timed out or returned transient 5xx responses."""
+    """External portal or LLM provider timed out or returned transient errors."""
 
 
 class SourceFormatError(SourceError):
@@ -21,3 +21,7 @@ class SourceFormatError(SourceError):
 
 class StorageIntegrityError(Exception):
     """Object storage detected a hash mismatch or corrupted archived artifact."""
+
+
+class BudgetExceededError(Exception):
+    """Daily or monthly LLM inference spend cap has been reached."""

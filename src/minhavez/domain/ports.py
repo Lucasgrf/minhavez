@@ -1,4 +1,4 @@
-"""Clean Architecture ports and pure object-key helper for gazette sources and storage."""
+"""Clean Architecture ports and pure object-key helper for gazette sources, storage, and LLM."""
 
 from __future__ import annotations
 
@@ -6,6 +6,9 @@ import re
 from datetime import date
 from typing import Protocol
 
+from pydantic import BaseModel, Field
+
+from minhavez.domain.extraction import ActExtraction
 from minhavez.domain.models import (
     EditionMetadata,
     GazetteSection,
@@ -31,6 +34,23 @@ def build_edition_object_key(
         f"{safe_source}/{publication_date.year:04d}/{publication_date.month:02d}/"
         f"{publication_date.day:02d}/{section.value}/{content_hash[:16]}_{safe_file}"
     )
+
+
+class LlmInvocationResult(BaseModel):
+    """Structured result emitted by an LlmExtractorPort call."""
+
+    model_key: str
+    prompt_version: str
+    schema_version: str
+    extraction: ActExtraction | None = None
+    raw_json_text: str = ""
+    error: str | None = None
+    input_tokens: int = Field(default=0, ge=0)
+    output_tokens: int = Field(default=0, ge=0)
+    cached_tokens: int = Field(default=0, ge=0)
+    cost_usd: float = Field(default=0.0, ge=0.0)
+    latency_ms: int = Field(default=0, ge=0)
+    cache_hit: bool = False
 
 
 class GazetteSourcePort(Protocol):
@@ -81,4 +101,33 @@ class ObjectStoragePort(Protocol):
 
     def exists(self, object_key: str) -> bool:
         """Return True if an artifact already exists at object_key."""
+        ...
+
+
+class LlmExtractorPort(Protocol):
+    """Port implemented by structured-output LLM extraction adapters (e.g. Google Gemini)."""
+
+    def extract_act(
+        self,
+        *,
+        act_text: str,
+        publication_date: date,
+        model_key: str,
+        system_prompt: str,
+        prompt_version: str,
+        schema_version: str,
+    ) -> LlmInvocationResult:
+        """Run structured extraction for one act segment without side effects."""
+        ...
+
+
+class ExtractionCachePort(Protocol):
+    """Port for SHA-256 hash-keyed LLM extraction caching."""
+
+    def get(self, cache_key: str) -> LlmInvocationResult | None:
+        """Return a cached valid extraction result if present."""
+        ...
+
+    def put(self, cache_key: str, result: LlmInvocationResult) -> None:
+        """Persist a valid extraction result under `cache_key`."""
         ...
