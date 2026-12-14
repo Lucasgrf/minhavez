@@ -200,9 +200,10 @@ class InlabsDouCollector:
         publication_date: date,
         section: GazetteSection = GazetteSection.DO2,
     ) -> RawEditionArtifact | None:
-        """Authenticate with INLABS and download the daily ZIP bundle for `section`."""
+        """Authenticate with INLABS, check day index, and download the ZIP bundle for `section`."""
         date_str = publication_date.isoformat()
         filename = f"{date_str}-{section.value}.zip"
+        day_index_path = f"/index.php?p={quote(date_str)}"
         download_path = f"/index.php?p={quote(date_str)}&dl={quote(filename)}"
         official_url = f"{self._base_url}{download_path}"
 
@@ -214,6 +215,8 @@ class InlabsDouCollector:
             headers={"User-Agent": "MinhaVez-DOU-Collector/0.1"},
         ) as client:
             self._login(client)
+            if not self._edition_is_listed(client, day_index_path, filename):
+                return None
             response = self._get_with_retries(client, download_path)
 
         if response.status_code == 404:
@@ -222,8 +225,11 @@ class InlabsDouCollector:
             raise SourceAuthError("INLABS session unauthorized while downloading edition.")
 
         location = response.headers.get("location", "").lower()
-        if response.status_code in {301, 302, 303, 307, 308} and "acessar.php" in location:
-            raise SourceAuthError("INLABS session was rejected while downloading edition.")
+        if response.status_code in {301, 302, 303, 307, 308}:
+            if "acessar.php" in location:
+                raise SourceAuthError("INLABS session was rejected while downloading edition.")
+            if location.endswith("index.php?p=") or "index.php?p=&" in location:
+                return None
 
         content = response.content
         if len(content) > self._max_download_bytes:
@@ -235,6 +241,8 @@ class InlabsDouCollector:
                 return None
             if "acessar.php" in body_low or "logar.php" in body_low:
                 raise SourceAuthError("INLABS download returned login page instead of ZIP.")
+            if "request rejected" in body_low:
+                raise SourceUnavailableError("INLABS WAF rejected request.")
             raise SourceFormatError(
                 f"Unexpected non-ZIP payload from INLABS (status={response.status_code})."
             )
@@ -249,6 +257,36 @@ class InlabsDouCollector:
             content_hash=compute_sha256(content),
             raw_bytes=content,
         )
+
+    def _edition_is_listed(
+        self,
+        client: httpx.Client,
+        day_index_path: str,
+        filename: str,
+    ) -> bool:
+        index_resp = self._get_with_retries(client, day_index_path)
+        if index_resp.status_code == 404:
+            return False
+        if index_resp.status_code in {401, 403}:
+            raise SourceAuthError("INLABS session unauthorized while reading edition index.")
+
+        location = index_resp.headers.get("location", "").lower()
+        if index_resp.status_code in {301, 302, 303, 307, 308}:
+            if "acessar.php" in location:
+                raise SourceAuthError("INLABS session rejected while reading edition index.")
+            if location.endswith("index.php?p=") or "index.php?p=&" in location:
+                return False
+            raise SourceFormatError(
+                f"Unexpected redirect on INLABS day index (status={index_resp.status_code})."
+            )
+
+        body = index_resp.text
+        body_low = body.lower()
+        if "acessar.php" in body_low or "logar.php" in body_low:
+            raise SourceAuthError("INLABS index returned login page instead of edition list.")
+        if "request rejected" in body_low:
+            raise SourceUnavailableError("INLABS WAF rejected day index request.")
+        return filename in body or quote(filename) in body
 
     def _login(self, client: httpx.Client) -> None:
         try:

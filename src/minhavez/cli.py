@@ -17,7 +17,7 @@ from minhavez.domain.segmentation import compute_sha256
 
 
 def _build_collector_from_env() -> InlabsDouCollector:
-    email = os.environ.get("DOU_INLABS_USERNAME", "")
+    email = os.environ.get("DOU_INLABS_EMAIL") or os.environ.get("DOU_INLABS_USERNAME", "")
     password = os.environ.get("DOU_INLABS_PASSWORD", "")
     return InlabsDouCollector(email=email, password=password)
 

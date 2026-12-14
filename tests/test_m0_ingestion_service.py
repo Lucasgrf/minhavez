@@ -10,9 +10,12 @@ import zipfile
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 from minhavez.adapters.inlabs import InlabsXmlParser
 from minhavez.adapters.local_storage import LocalObjectStorage
 from minhavez.application.ingestion import M0IngestionService
+from minhavez.cli import _build_collector_from_env
 from minhavez.domain.models import GazetteSection, RawEditionArtifact
 from minhavez.domain.segmentation import compute_sha256
 
@@ -154,3 +157,17 @@ def test_cli_fetch_week_rejects_non_positive_days(tmp_path: Path) -> None:
     )
     assert proc.returncode == 2
     assert "--days must be >= 1" in proc.stderr
+
+
+def test_build_collector_from_env_supports_email_and_username_alias(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DOU_INLABS_EMAIL", "primary@example.com")
+    monkeypatch.setenv("DOU_INLABS_USERNAME", "fallback@example.com")
+    monkeypatch.setenv("DOU_INLABS_PASSWORD", "pw")
+    collector = _build_collector_from_env()
+    assert collector._email == "primary@example.com"
+
+    monkeypatch.delenv("DOU_INLABS_EMAIL")
+    collector_alias = _build_collector_from_env()
+    assert collector_alias._email == "fallback@example.com"

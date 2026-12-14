@@ -94,6 +94,11 @@ def test_inlabs_collector_authenticates_and_downloads_zip() -> None:
             )
         if request.url.path == "/index.php":
             assert request.url.params.get("p") == "2026-12-11"
+            if "dl" not in request.url.params:
+                return httpx.Response(
+                    200,
+                    text='<a href="?p=2026-12-11&amp;dl=2026-12-11-DO2.zip">DO2</a>',
+                )
             assert request.url.params.get("dl") == "2026-12-11-DO2.zip"
             return httpx.Response(
                 200,
@@ -115,18 +120,37 @@ def test_inlabs_collector_authenticates_and_downloads_zip() -> None:
 
 
 def test_inlabs_collector_returns_none_on_non_publication_day() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler_redirect(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/logar.php":
             return httpx.Response(200, text="Bem-vindo ao INLABS")
-        return httpx.Response(404, text="Arquivo não encontrado")
+        if "dl" in request.url.params:
+            raise AssertionError("Should not request dl= when day index redirects to empty p=")
+        return httpx.Response(302, headers={"Location": "https://inlabs.in.gov.br/index.php?p="})
 
-    collector = InlabsDouCollector(
+    collector_sat = InlabsDouCollector(
         email="bot@example.com",
         password="pw",
-        transport=httpx.MockTransport(handler),
+        transport=httpx.MockTransport(handler_redirect),
         sleep_fn=lambda _: None,
     )
-    assert collector.fetch_edition(date(2026, 12, 13), GazetteSection.DO2) is None
+    assert collector_sat.fetch_edition(date(2026, 12, 12), GazetteSection.DO2) is None
+
+    def handler_missing_section(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/logar.php":
+            return httpx.Response(200, text="Bem-vindo ao INLABS")
+        if "dl" in request.url.params:
+            raise AssertionError("Should not request dl= when section ZIP is not listed")
+        return httpx.Response(
+            200, text='<a href="?p=2026-12-13&amp;dl=2026-12-13-DO1E.zip">DO1E</a>'
+        )
+
+    collector_sun = InlabsDouCollector(
+        email="bot@example.com",
+        password="pw",
+        transport=httpx.MockTransport(handler_missing_section),
+        sleep_fn=lambda _: None,
+    )
+    assert collector_sun.fetch_edition(date(2026, 12, 13), GazetteSection.DO2) is None
 
 
 def test_inlabs_collector_raises_auth_error_without_leaking_password() -> None:
@@ -249,6 +273,10 @@ def test_inlabs_collector_rejects_disguised_html_and_breaks_login_cause_chain() 
     def html_with_zip_ct(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/logar.php":
             return httpx.Response(200, text="ok")
+        if "dl" not in request.url.params:
+            return httpx.Response(
+                200, text='<a href="?p=2026-12-11&amp;dl=2026-12-11-DO2.zip">DO2</a>'
+            )
         return httpx.Response(
             200,
             content=b"<html>502 Bad Gateway</html>",
@@ -267,6 +295,10 @@ def test_inlabs_collector_rejects_disguised_html_and_breaks_login_cause_chain() 
     def unauthorized_download(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/logar.php":
             return httpx.Response(200, text="ok")
+        if "dl" not in request.url.params:
+            return httpx.Response(
+                200, text='<a href="?p=2026-12-11&amp;dl=2026-12-11-DO2.zip">DO2</a>'
+            )
         return httpx.Response(403, text="Forbidden")
 
     collector_403 = InlabsDouCollector(
