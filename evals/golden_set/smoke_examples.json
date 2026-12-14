@@ -1,0 +1,90 @@
+[
+  {
+    "case_id": "smoke-001-nomeacao-sintetica",
+    "synthetic": true,
+    "description": "SYNTHETIC SMOKE TEST ONLY: simple fictional appointment act.",
+    "raw_excerpt": "SYNTHETIC TEST EXCERPT — PORTARIA SINTETICA N. 101/2026. O Diretor do Orgao Ficticio Alpha, considerando o Edital Sintetico n. 01/2025, resolve nomear para o cargo de Analista Administrativo (Sede/DF), ampla concorrencia: 1. CANDIDATO SINTETICO UM (classificacao 14); 2. CANDIDATO SINTETICO DOIS (classificacao 15).",
+    "expected": {
+      "tipo_ato": "nomeacao",
+      "orgao": "Orgao Ficticio Alpha",
+      "concurso_ref": "Edital Sintetico n. 01/2025",
+      "cargo": "Analista Administrativo - Sede/DF",
+      "pessoas": [
+        {
+          "nome": "CANDIDATO SINTETICO UM",
+          "classificacao": 14,
+          "tipo_vaga": "ampla"
+        },
+        {
+          "nome": "CANDIDATO SINTETICO DOIS",
+          "classificacao": 15,
+          "tipo_vaga": "ampla"
+        }
+      ],
+      "ato_referenciado": null,
+      "data_publicacao": "2026-11-10",
+      "trecho_fonte": "resolve nomear para o cargo de Analista Administrativo (Sede/DF), ampla concorrencia: 1. CANDIDATO SINTETICO UM (classificacao 14); 2. CANDIDATO SINTETICO DOIS (classificacao 15).",
+      "confianca": {
+        "tipo_ato": 0.99,
+        "orgao": 0.98,
+        "concurso_ref": 0.95,
+        "cargo": 0.96,
+        "pessoas": 0.97
+      }
+    }
+  },
+  {
+    "case_id": "smoke-002-retificacao-sintetica",
+    "synthetic": true,
+    "description": "SYNTHETIC SMOKE TEST ONLY: fictional rectification referencing prior act.",
+    "raw_excerpt": "SYNTHETIC TEST EXCERPT — RETIFICACAO. Na Portaria Sintetica n. 101, publicada no DOU de 10/11/2026, referente ao Edital Sintetico n. 01/2025 para Analista Administrativo, onde se le: classificacao 15 - CANDIDATO SINTETICO DOIS (ampla), leia-se: classificacao 16 - CANDIDATO SINTETICO DOIS (PcD).",
+    "expected": {
+      "tipo_ato": "retificacao",
+      "orgao": "Orgao Ficticio Alpha",
+      "concurso_ref": "Edital Sintetico n. 01/2025",
+      "cargo": "Analista Administrativo",
+      "pessoas": [
+        {
+          "nome": "CANDIDATO SINTETICO DOIS",
+          "classificacao": 16,
+          "tipo_vaga": "PcD"
+        }
+      ],
+      "ato_referenciado": "Portaria Sintetica n. 101 de 10/11/2026",
+      "data_publicacao": "2026-11-12",
+      "trecho_fonte": "Na Portaria Sintetica n. 101, publicada no DOU de 10/11/2026, referente ao Edital Sintetico n. 01/2025 para Analista Administrativo, onde se le: classificacao 15 - CANDIDATO SINTETICO DOIS (ampla), leia-se: classificacao 16 - CANDIDATO SINTETICO DOIS (PcD).",
+      "confianca": {
+        "tipo_ato": 0.97,
+        "ato_referenciado": 0.95,
+        "pessoas": 0.94
+      }
+    }
+  },
+  {
+    "case_id": "smoke-003-tornar-sem-efeito-sintetico",
+    "synthetic": true,
+    "description": "SYNTHETIC SMOKE TEST ONLY: fictional annulment linked to referenced act.",
+    "raw_excerpt": "SYNTHETIC TEST EXCERPT — PORTARIA SINTETICA N. 115/2026. O Diretor do Orgao Ficticio Alpha resolve tornar sem efeito a nomeacao constante da Portaria Sintetica n. 101, de 10/11/2026, de CANDIDATO SINTETICO UM, classificacao 14, vaga ampla, cargo Analista Administrativo, Edital Sintetico n. 01/2025.",
+    "expected": {
+      "tipo_ato": "tornar_sem_efeito",
+      "orgao": "Orgao Ficticio Alpha",
+      "concurso_ref": "Edital Sintetico n. 01/2025",
+      "cargo": "Analista Administrativo",
+      "pessoas": [
+        {
+          "nome": "CANDIDATO SINTETICO UM",
+          "classificacao": 14,
+          "tipo_vaga": "ampla"
+        }
+      ],
+      "ato_referenciado": "Portaria Sintetica n. 101 de 10/11/2026",
+      "data_publicacao": "2026-11-18",
+      "trecho_fonte": "resolve tornar sem efeito a nomeacao constante da Portaria Sintetica n. 101, de 10/11/2026, de CANDIDATO SINTETICO UM, classificacao 14, vaga ampla, cargo Analista Administrativo, Edital Sintetico n. 01/2025.",
+      "confianca": {
+        "tipo_ato": 0.98,
+        "ato_referenciado": 0.96,
+        "pessoas": 0.96
+      }
+    }
+  }
+]

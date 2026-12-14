@@ -1,0 +1,32 @@
+name: Feature
+description: New user-facing or pipeline capability defined in SDD docs.
+title: "[Feat] "
+labels: ["type:feature"]
+body:
+  - type: input
+    id: parent_epic
+    attributes:
+      label: Parent Epic
+      description: Reference the parent epic issue (e.g., #1).
+  - type: textarea
+    id: context
+    attributes:
+      label: Context & SDD Reference
+      description: Describe the requirement and link docs/01-specification.md / docs/03-tasks.md.
+    validations:
+      required: true
+  - type: textarea
+    id: dor
+    attributes:
+      label: Definition of Ready
+      value: |
+        - [ ] SDD requirement and acceptance criteria clarified
+        - [ ] Dependencies and blocking ADRs verified
+        - [ ] Target branch (`develop`) and effort estimate assigned
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria & Local Verification
+      description: Measurable outcomes and local commands (`make check`, E2E) required before opening PR.
+    validations:
+      required: true

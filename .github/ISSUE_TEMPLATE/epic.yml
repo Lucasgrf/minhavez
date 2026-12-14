@@ -1,0 +1,31 @@
+name: Epic
+description: Cross-cutting milestone epic grouping child tasks and a sprint/milestone goal.
+title: "[Epic] "
+labels: ["type:epic"]
+body:
+  - type: input
+    id: sprint_goal
+    attributes:
+      label: Sprint / Milestone Goal
+      description: Clear outcome statement for this epic.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope & SDD Reference
+      description: Link relevant sections in docs/01-specification.md, docs/02-plan.md, and docs/03-tasks.md.
+    validations:
+      required: true
+  - type: textarea
+    id: child_tasks
+    attributes:
+      label: Child Tasks
+      description: Track child issues using GitHub task lists (- [ ] #123).
+  - type: textarea
+    id: dod
+    attributes:
+      label: Definition of Done
+      description: Local verification, agent review sign-off, CI green, and documentation updates.
+    validations:
+      required: true

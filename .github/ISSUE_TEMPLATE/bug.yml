@@ -1,0 +1,19 @@
+name: Bug Report
+description: Reproducible defect with root-cause investigation steps.
+title: "[Bug] "
+labels: ["type:bug"]
+body:
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Observed vs. Expected Behavior
+      description: Describe what happened and what should happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction Steps & Regression Test Plan
+      description: How to reproduce locally and what failing TDD test will lock in the fix.
+    validations:
+      required: true
