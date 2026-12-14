@@ -76,7 +76,7 @@ make check
 
 ## Roadmap (M0–M8 to Full Live Production)
 
-- [ ] **M0 · Source Validation:** Daily DOU (INLABS) collector archiving originals with SHA-256 and splitting personnel acts.
+- [x] **M0 · Source Validation:** Daily DOU (INLABS) collector archiving originals with SHA-256 and splitting personnel acts ([validation report](./docs/m0-source-validation.md)).
 - [ ] **M1 · Golden Set v0 & Baseline:** ~100 manually annotated real acts + reproducible baseline metrics published in `README.md`.
 - [ ] **M2 · Daily Pipeline:** Autonomous daily collection, triage, extraction, validation, and PostgreSQL persistence.
 - [ ] **M3 · MVP Product:** Public Next.js SSR/ISR pages (zero PII), private subscriptions, email alerts, and review console.
