@@ -1,0 +1,151 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, develop]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  harness-and-python-checks:
+    name: harness-and-python-checks
+    if: github.event.action != 'labeled' && github.event.action != 'unlabeled'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dev dependencies
+        run: uv sync --dev
+
+      - name: Validate Antigravity harness
+        run: make validate-harness
+
+      - name: Run Ruff lint
+        run: make lint
+
+      - name: Check Ruff formatting
+        run: make format-check
+
+      - name: Run mypy strict typecheck
+        run: make typecheck
+
+      - name: Run pytest suite
+        run: make test
+
+  evals-smoke-gate:
+    name: evals-smoke-gate
+    if: github.event.action != 'labeled' && github.event.action != 'unlabeled'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect eval-relevant changes
+        id: changes
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "run_evals=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch origin "${{ github.base_ref }}"
+          CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          echo "$CHANGED"
+          if echo "$CHANGED" | grep -qE '^(evals/|prompts/|schemas/|pyproject\.toml|\.github/workflows/ci\.yml)'; then
+            echo "run_evals=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_evals=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install uv
+        if: steps.changes.outputs.run_evals == 'true'
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dev dependencies
+        if: steps.changes.outputs.run_evals == 'true'
+        run: uv sync --dev
+
+      - name: Run offline synthetic eval smoke gate (no LLM calls or secrets)
+        if: steps.changes.outputs.run_evals == 'true'
+        run: make eval-smoke
+        # Note: M1+ baseline comparison against the Golden Set will attach here once M1 exists.
+
+  pr-size-guardrail:
+    name: pr-size-guardrail
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enforce 5,000-line PR size guardrail
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+
+          repo = os.environ["REPO"]
+          pr = os.environ["PR_NUMBER"]
+
+          labels_raw = subprocess.check_output(
+              ["gh", "api", f"repos/{repo}/pulls/{pr}", "--jq", "[.labels[].name]"],
+              text=True,
+          )
+          labels = set(json.loads(labels_raw))
+
+          files_raw = subprocess.check_output(
+              ["gh", "api", "--paginate", "--slurp", f"repos/{repo}/pulls/{pr}/files"],
+              text=True,
+          )
+          pages = json.loads(files_raw)
+          files = [item for page in pages for item in page]
+
+          excluded_patterns = [
+              re.compile(r"(^|/)uv\.lock$"),
+              re.compile(r"(^|/)package-lock\.json$"),
+              re.compile(r"(^|/)pnpm-lock\.yaml$"),
+              re.compile(r"(^|/)yarn\.lock$"),
+              re.compile(r"(^|/)bun\.lockb$"),
+              re.compile(r"\.min\.(js|css)$"),
+              re.compile(r"\.generated\."),
+              re.compile(r"(^|/)__generated__/"),
+          ]
+
+          counted = 0
+          excluded = 0
+          for entry in files:
+              filename = entry["filename"]
+              delta = int(entry.get("additions", 0)) + int(entry.get("deletions", 0))
+              if any(p.search(filename) for p in excluded_patterns):
+                  excluded += delta
+              else:
+                  counted += delta
+
+          print(f"PR #{pr} size check: counted_lines={counted}, excluded_generated_or_lock_lines={excluded}")
+          if counted > 5000 and "exception:large-pr" not in labels:
+              print(
+                  "ERROR: Net PR diff exceeds 5,000 lines (additions + deletions). "
+                  "Split the feature into smaller PRs or apply an approved 'exception:large-pr' label.",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+          print("PR size guardrail passed.")
+          PY

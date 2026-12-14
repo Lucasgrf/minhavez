@@ -1,0 +1,24 @@
+name: Task
+description: Atomic engineering, harness, infra, or documentation task.
+title: "[Task] "
+labels: ["type:task"]
+body:
+  - type: input
+    id: parent_epic
+    attributes:
+      label: Parent Epic
+      description: Reference the parent epic issue (e.g., #1).
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objective & Scope
+      description: Clear, bounded scope deliverable in a small atomic PR.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification Criteria (Definition of Done)
+      description: Exact local commands, tests, and review expectations.
+    validations:
+      required: true
