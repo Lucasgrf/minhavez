@@ -124,6 +124,31 @@ def normalize_person_name(name: str, *, strip_particles: bool = True) -> str:
     return " ".join(tokens)
 
 
+def _normalized_track_candidate_base(
+    nome: str,
+    *,
+    concurso_ref: str,
+    track_key: str,
+) -> str:
+    norm_name = normalize_person_name(nome)
+    norm_contest = normalize_person_name(concurso_ref, strip_particles=False)
+    norm_track = "|".join(
+        normalize_person_name(part, strip_particles=False) for part in track_key.split("|")
+    )
+    return f"{norm_name}|{norm_contest}|{norm_track}"
+
+
+def build_track_candidate_name_key(
+    nome: str,
+    *,
+    concurso_ref: str,
+    track_key: str,
+) -> str:
+    """Build SHA-256 hash of candidate normalized name scoped to one isolated track (zero PII)."""
+    raw = _normalized_track_candidate_base(nome, concurso_ref=concurso_ref, track_key=track_key)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
+
+
 def build_candidate_entity_key(
     nome: str,
     *,
@@ -132,13 +157,9 @@ def build_candidate_entity_key(
     classificacao: int | None,
 ) -> str:
     """Build composite homonym-safe entity key: name + contest + track + rank."""
-    norm_name = normalize_person_name(nome)
-    norm_contest = normalize_person_name(concurso_ref, strip_particles=False)
-    norm_track = "|".join(
-        normalize_person_name(part, strip_particles=False) for part in track_key.split("|")
-    )
+    base = _normalized_track_candidate_base(nome, concurso_ref=concurso_ref, track_key=track_key)
     rank_part = str(classificacao) if classificacao is not None else "UNRANKED"
-    raw = f"{norm_name}|{norm_contest}|{norm_track}|{rank_part}"
+    raw = f"{base}|{rank_part}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
 
 

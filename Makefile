@@ -1,4 +1,4 @@
-.PHONY: setup validate-harness lint format-check format typecheck test eval-smoke check docker-up docker-down
+.PHONY: setup validate-harness lint format-check format typecheck test test-db eval-smoke check migrate docker-up docker-down
 
 UV ?= uv
 UV_RUN ?= $(UV) run --no-sync
@@ -23,6 +23,12 @@ typecheck:
 
 test:
 	$(UV_RUN) pytest
+
+test-db:
+	DATABASE_URL="$${DATABASE_URL:-postgresql+psycopg://minhavez:minhavez_local_dev_only@localhost:5432/minhavez}" $(UV_RUN) pytest tests/test_m2_postgres_integration.py -v
+
+migrate:
+	DATABASE_URL="$${DATABASE_URL:-postgresql+psycopg://minhavez:minhavez_local_dev_only@localhost:5432/minhavez}" $(UV_RUN) alembic upgrade head
 
 eval-smoke:
 	$(UV_RUN) python -m evals.runner --smoke
