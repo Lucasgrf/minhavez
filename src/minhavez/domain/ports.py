@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, datetime
 from types import TracebackType
-from typing import Protocol, Self
+from typing import Literal, Protocol, Self
 
 from pydantic import BaseModel, Field
 
@@ -22,7 +22,9 @@ from minhavez.domain.queue import (
     DomainEffect,
     ExtractionStatus,
     IngestionStatus,
+    OutboxDeliveryStatus,
     OutboxEventSpec,
+    OutboxEventType,
     QualityDecision,
     QueueMovement,
     SubscriberTarget,
@@ -340,4 +342,102 @@ class DailyPipelineRepositoryPort(Protocol):
 
     def count_editions_and_acts(self) -> tuple[int, int]:
         """Return total persisted `(editions_count, acts_count)` for operational reporting."""
+        ...
+
+
+class OutboxEventRecord(BaseModel):
+    """Persisted outbox event claimed for idempotent side-effect delivery."""
+
+    event_id: str
+    idempotency_key: str
+    event_type: OutboxEventType
+    track_id: str
+    track_slug: str
+    act_id: str
+    user_id: str | None = None
+    delivery_status: OutboxDeliveryStatus
+    attempt_count: int = 0
+    payload: dict[str, object]
+
+
+class NotificationSendResult(BaseModel):
+    """Outcome of attempting one transactional email send via provider."""
+
+    outcome: Literal["sent", "retryable_error", "terminal_error", "ambiguous_timeout"]
+    provider_message_id: str | None = None
+    error_message: str | None = None
+
+
+class OutboxBatchResult(BaseModel):
+    """Zero-PII operational summary from processing a batch of outbox events."""
+
+    claimed_count: int = 0
+    processed_count: int = 0
+    failed_count: int = 0
+    reconciliation_count: int = 0
+    suppressed_count: int = 0
+
+
+class EmailSenderPort(Protocol):
+    """Outbound transactional email adapter (zero-PII logging)."""
+
+    def send_alert_email(
+        self,
+        *,
+        recipient_email: str,
+        subject: str,
+        html_body: str,
+        text_body: str,
+        idempotency_key: str,
+    ) -> NotificationSendResult:
+        """Send one rank/rectification/reversal alert email."""
+        ...
+
+    def send_magic_link_email(
+        self,
+        *,
+        recipient_email: str,
+        magic_link_url: str,
+    ) -> NotificationSendResult:
+        """Send one passwordless login link email."""
+        ...
+
+
+class RevalidationPort(Protocol):
+    """Outbound on-demand ISR revalidation port for public Next.js track/contest pages."""
+
+    def revalidate_track(self, *, track_slug: str, contest_slug: str | None = None) -> None:
+        """Trigger cache revalidation for a public track (and optional contest) route."""
+        ...
+
+
+class OutboxRepositoryPort(Protocol):
+    """Persistence port for claiming outbox rows and recording delivery state."""
+
+    def claim_pending_events(self, *, limit: int = 50) -> list[OutboxEventRecord]:
+        """Claim pending or due retryable outbox events with row locking (`SKIP LOCKED`)."""
+        ...
+
+    def get_active_user_email(self, user_id: str) -> str | None:
+        """Return active user's email or `None` when account has been deleted/suppressed."""
+        ...
+
+    def record_notification_sent(
+        self, *, event: OutboxEventRecord, provider_message_id: str | None
+    ) -> None:
+        """Persist `notifications` delivery record and mark outbox event `processed`."""
+        ...
+
+    def mark_outbox_processed(self, event_id: str) -> None:
+        """Mark one outbox event as cleanly processed."""
+        ...
+
+    def mark_outbox_failed(
+        self, event_id: str, *, error_message: str, next_attempt_at: datetime
+    ) -> None:
+        """Record a retryable delivery failure and schedule exponential backoff."""
+        ...
+
+    def mark_outbox_needs_reconciliation(self, event_id: str, *, error_message: str) -> None:
+        """Flag an outbox event for manual/cron reconciliation without blind resending."""
         ...

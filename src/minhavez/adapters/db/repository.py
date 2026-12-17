@@ -20,6 +20,7 @@ from minhavez.adapters.db.models import (
     ContestModel,
     EditionModel,
     ExtractionModel,
+    NotificationModel,
     OutboxEventModel,
     PipelineRunModel,
     QueueEntryModel,
@@ -32,6 +33,7 @@ from minhavez.domain.extraction import ActExtraction, ValidationResult
 from minhavez.domain.models import CandidateActHint, GazetteSection, SegmentedAct, TriageDisposition
 from minhavez.domain.ports import (
     LlmInvocationResult,
+    OutboxEventRecord,
     PersistedActForExtraction,
     PersistedActRecord,
     PersistedTrackRecord,
@@ -40,7 +42,9 @@ from minhavez.domain.queue import (
     DomainEffect,
     ExtractionStatus,
     IngestionStatus,
+    OutboxDeliveryStatus,
     OutboxEventSpec,
+    OutboxEventType,
     QualityDecision,
     QueueEntryState,
     QueueMovement,
@@ -77,12 +81,22 @@ def _track_slug(identity: TrackIdentity, identity_key: str) -> str:
 class SqlAlchemyPipelineUnitOfWork:
     """PostgreSQL transactional UoW implementing `SELECT ... FOR UPDATE` track serialization."""
 
-    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+    def __init__(
+        self,
+        session_factory: sessionmaker[Session],
+        *,
+        external_session: Session | None = None,
+    ) -> None:
         self._session_factory = session_factory
+        self._external_session = external_session
         self._session: Session | None = None
 
     def __enter__(self) -> Self:
-        self._session = self._session_factory()
+        self._session = (
+            self._external_session
+            if self._external_session is not None
+            else self._session_factory()
+        )
         return self
 
     def __exit__(
@@ -92,6 +106,10 @@ class SqlAlchemyPipelineUnitOfWork:
         exc_tb: TracebackType | None,
     ) -> None:
         if self._session is None:
+            return
+        if self._external_session is not None:
+            # Outer caller owns transaction lifecycle (rollback/commit/close).
+            self._session = None
             return
         try:
             if exc_type is not None:
@@ -291,10 +309,13 @@ class SqlAlchemyPipelineUnitOfWork:
         )
 
     def commit(self) -> None:
+        if self._external_session is not None:
+            self._require_session().flush()
+            return
         self._require_session().commit()
 
     def rollback(self) -> None:
-        if self._session is not None:
+        if self._external_session is None and self._session is not None:
             self._session.rollback()
 
 
@@ -612,3 +633,145 @@ class SqlAlchemyDailyPipelineRepository:
                 )
             ).scalar_one()
             return float(total)
+
+
+class SqlAlchemyOutboxRepository:
+    """PostgreSQL `FOR UPDATE SKIP LOCKED` outbox repository with visibility lease."""
+
+    def __init__(
+        self,
+        session_factory: sessionmaker[Session],
+        *,
+        lease_seconds: int = 300,
+    ) -> None:
+        self._session_factory = session_factory
+        self._lease_seconds = max(30, lease_seconds)
+
+    def claim_pending_events(self, *, limit: int = 50) -> list[OutboxEventRecord]:
+        now_utc = datetime.now(UTC)
+        lease_until = now_utc + timedelta(seconds=self._lease_seconds)
+        with self._session_factory() as session:
+            rows = session.execute(
+                select(OutboxEventModel, TrackModel.track_slug)
+                .join(TrackModel, TrackModel.id == OutboxEventModel.track_id)
+                .where(
+                    OutboxEventModel.delivery_status.in_(
+                        [
+                            OutboxDeliveryStatus.PENDING.value,
+                            OutboxDeliveryStatus.FAILED.value,
+                        ]
+                    ),
+                    OutboxEventModel.next_attempt_at <= now_utc,
+                )
+                .order_by(OutboxEventModel.created_at.asc())
+                .limit(limit)
+                .with_for_update(of=OutboxEventModel, skip_locked=True)
+            ).all()
+
+            records: list[OutboxEventRecord] = []
+            claimed_ids: list[uuid.UUID] = []
+            for model, track_slug in rows:
+                claimed_ids.append(model.id)
+                records.append(
+                    OutboxEventRecord(
+                        event_id=str(model.id),
+                        idempotency_key=model.idempotency_key,
+                        event_type=OutboxEventType(model.event_type),
+                        track_id=str(model.track_id),
+                        track_slug=track_slug,
+                        act_id=str(model.act_id),
+                        user_id=str(model.user_id) if model.user_id is not None else None,
+                        delivery_status=OutboxDeliveryStatus(model.delivery_status),
+                        attempt_count=model.attempt_count,
+                        payload=dict(model.payload or {}),
+                    )
+                )
+
+            if claimed_ids:
+                session.execute(
+                    update(OutboxEventModel)
+                    .where(OutboxEventModel.id.in_(claimed_ids))
+                    .values(next_attempt_at=lease_until)
+                )
+            session.commit()
+            return records
+
+    def get_active_user_email(self, user_id: str) -> str | None:
+        with self._session_factory() as session:
+            return session.execute(
+                select(UserModel.email).where(
+                    UserModel.id == uuid.UUID(user_id),
+                    UserModel.deleted_at.is_(None),
+                )
+            ).scalar_one_or_none()
+
+    def record_notification_sent(
+        self, *, event: OutboxEventRecord, provider_message_id: str | None
+    ) -> None:
+        if not event.user_id:
+            raise ValueError("Notification record requires user_id.")
+        with self._session_factory() as session:
+            session.execute(
+                pg_insert(NotificationModel)
+                .values(
+                    idempotency_key=event.idempotency_key,
+                    user_id=uuid.UUID(event.user_id),
+                    act_id=uuid.UUID(event.act_id),
+                    channel="email",
+                    alert_type=str(event.payload.get("alert_type") or "rank_approaching"),
+                    delivery_status=OutboxDeliveryStatus.PROCESSED.value,
+                    provider_message_id=provider_message_id,
+                    sent_at=func.now(),
+                )
+                .on_conflict_do_nothing(index_elements=["idempotency_key"])
+            )
+            session.execute(
+                update(OutboxEventModel)
+                .where(OutboxEventModel.id == uuid.UUID(event.event_id))
+                .values(
+                    delivery_status=OutboxDeliveryStatus.PROCESSED.value,
+                    last_error=None,
+                )
+            )
+            session.commit()
+
+    def mark_outbox_processed(self, event_id: str) -> None:
+        with self._session_factory() as session:
+            session.execute(
+                update(OutboxEventModel)
+                .where(OutboxEventModel.id == uuid.UUID(event_id))
+                .values(
+                    delivery_status=OutboxDeliveryStatus.PROCESSED.value,
+                    last_error=None,
+                )
+            )
+            session.commit()
+
+    def mark_outbox_failed(
+        self, event_id: str, *, error_message: str, next_attempt_at: datetime
+    ) -> None:
+        with self._session_factory() as session:
+            session.execute(
+                update(OutboxEventModel)
+                .where(OutboxEventModel.id == uuid.UUID(event_id))
+                .values(
+                    delivery_status=OutboxDeliveryStatus.FAILED.value,
+                    attempt_count=OutboxEventModel.attempt_count + 1,
+                    next_attempt_at=next_attempt_at,
+                    last_error=error_message,
+                )
+            )
+            session.commit()
+
+    def mark_outbox_needs_reconciliation(self, event_id: str, *, error_message: str) -> None:
+        with self._session_factory() as session:
+            session.execute(
+                update(OutboxEventModel)
+                .where(OutboxEventModel.id == uuid.UUID(event_id))
+                .values(
+                    delivery_status=OutboxDeliveryStatus.NEEDS_RECONCILIATION.value,
+                    attempt_count=OutboxEventModel.attempt_count + 1,
+                    last_error=error_message,
+                )
+            )
+            session.commit()
