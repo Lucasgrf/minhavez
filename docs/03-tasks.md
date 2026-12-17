@@ -1,6 +1,6 @@
 # SDD Implementation Backlog — MinhaVez
 
-**Status:** **M0 complete and validated**; **M1 engineering/tooling (`M1.1`–`M1.3`) complete** (`M1.4` live ~100-act Golden Set annotation pending real zero-training billing key); **M2 Phase 1 (`M2.1`–`M2.2`) complete** (PostgreSQL 16 schema, Alembic migrations, pure domain queue state machine, track row-locking repository, transactional outbox & DB cache). Next: **M2.3–M2.4** (R2 storage, Celery/Redis worker & Beat schedule).  
+**Status:** **M0 complete**; **M1 engineering/tooling (`M1.1`–`M1.3`) complete** (`M1.4` live ~100-act Golden Set annotation pending zero-training billing key); **M2 pipeline implementation (`M2.1`–`M2.4`) complete locally** (`R2ObjectStorage`, PostgreSQL 16 + Alembic, `DailyPipelineService` + `QueueApplicationService`, Celery + Redis Beat schedule, Docker Compose idempotent replay across 5 archived DOU editions). Staging 7-day live soak remains for M5 once paid Gemini billing is active. Next: **M3 (MVP Product — FastAPI `/api/v1`, Review Console & Next.js SSR/ISR)**.  
 M1–M8 check-boxes indicate upcoming implementation work. Ordering follows milestones **M0–M8**.
 
 ## Stage A — Finalize Specification and Open Decisions (Completed 2026-12-14)
@@ -47,17 +47,17 @@ M1–M8 check-boxes indicate upcoming implementation work. Ordering follows mile
 ## M2 — Daily Autonomous Pipeline
 
 - [x] Implement PostgreSQL schema and Alembic migrations (`sources`, `editions`, `acts`, `extractions`, `reviews`, `contests`, `tracks`, `queue_entries`, `outbox_events`, `pipeline_runs`, `users`, `subscriptions`, `notifications`).
-- [ ] Implement durable private object storage adapter for raw originals with retention policy.
-- [ ] Implement scheduled DOU collector (`Celery Beat`) and idempotent reprocessing.
+- [x] Implement durable private object storage adapter for raw originals with retention policy (`R2ObjectStorage` + `LocalObjectStorage`).
+- [x] Implement scheduled DOU collector (`Celery Beat`) and idempotent reprocessing (`minhavez.adapters.workers`).
 - [x] Implement deterministic segmenter preserving exact edition offsets/references.
 - [x] Implement cheap pre-LLM regex triage and small-model classification.
 - [x] Implement structured-output extractor with per-field confidence and `trecho_fonte`.
 - [x] Implement deterministic validators (ranks, roles, dates, references, count cross-checks).
 - [x] Implement edition/act deduplication and hash-based extraction caching (`PostgresExtractionCache` + file cache).
-- [ ] Implement Celery + Redis orchestration with PostgreSQL checkpoints and safe retries.
+- [x] Implement Celery + Redis orchestration with PostgreSQL checkpoints and safe retries (`DailyPipelineService`, `celery_app.py`, `tasks.py`, `docs/m2-pipeline-operations.md`).
 - [x] Implement transactional outbox and track-locked queue mutations for notifications and page revalidation events (`QueueApplicationService`, `SqlAlchemyPipelineUnitOfWork`, `outbox_events`).
-- [ ] Persist step-level execution/error audit logs (schema table `pipeline_runs` ready; worker instrumentation in M2.3).
-- [ ] Run daily pipeline for 7 consecutive days autonomously (uncertain cases routed cleanly to `pending_review`).
+- [x] Persist step-level execution/error audit logs (`pipeline_runs` instrumentation via `SqlAlchemyDailyPipelineRepository`).
+- [ ] Run daily pipeline for 7 consecutive days autonomously (uncertain cases routed cleanly to `pending_review`; local 5-edition DOU replay verified in Docker Compose; live production soak scheduled in M5 staging with paid zero-training Gemini billing).
 
 **Acceptance:** Pipeline ingests, triages, extracts, validates, and persists continuously without duplicate effects on retry.  
 **Dependencies:** M0, M1 schema/baseline.

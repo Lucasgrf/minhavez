@@ -29,6 +29,7 @@ class ExtractionOutcome(BaseModel):
 
     invocation: LlmInvocationResult
     validation: ValidationResult | None = None
+    cache_key: str | None = None
     total_cost_usd: float = 0.0
     total_latency_ms: int = 0
 
@@ -44,6 +45,7 @@ class TieredExtractionService:
         small_model: str = "gemini-3.5-flash-lite",
         large_model: str = "gemini-4-hydrogen",
         daily_budget_usd: float = 1.0,
+        initial_spend_usd: float = 0.0,
         max_input_chars: int = 120_000,
         thresholds: ConfidenceThresholds | None = None,
         system_prompt: str = SYSTEM_PROMPT_V1,
@@ -51,6 +53,8 @@ class TieredExtractionService:
     ) -> None:
         if not math.isfinite(daily_budget_usd) or daily_budget_usd < 0.0:
             raise ValueError("daily_budget_usd must be a finite non-negative float.")
+        if not math.isfinite(initial_spend_usd) or initial_spend_usd < 0.0:
+            raise ValueError("initial_spend_usd must be a finite non-negative float.")
         if max_input_chars < 100:
             raise ValueError("max_input_chars must be >= 100.")
         self._extractor = extractor
@@ -63,7 +67,7 @@ class TieredExtractionService:
         self._system_prompt = system_prompt
         self._prompt_version = prompt_version
         self._prompt_digest = hashlib.sha256(system_prompt.encode("utf-8")).hexdigest()[:16]
-        self.total_spend_usd = 0.0
+        self.total_spend_usd = initial_spend_usd
 
     def select_initial_model(self, act: SegmentedAct) -> str:
         """Route hard acts directly to the large model; simple acts start on the small model."""
@@ -91,6 +95,7 @@ class TieredExtractionService:
             return ExtractionOutcome(
                 invocation=replay,
                 validation=cached_val,
+                cache_key=cache_key,
                 total_cost_usd=0.0,
                 total_latency_ms=0,
             )
@@ -142,6 +147,7 @@ class TieredExtractionService:
             if fb.extraction is not None or res.extraction is None:
                 res, val = fb, fb_val
 
+        stored_key: str | None = None
         if res.extraction is not None:
             self._cache.put(cache_key, res)
             final_key = compute_extraction_cache_key(
@@ -154,10 +160,12 @@ class TieredExtractionService:
             )
             if final_key != cache_key:
                 self._cache.put(final_key, res)
+            stored_key = final_key
 
         return ExtractionOutcome(
             invocation=res,
             validation=val,
+            cache_key=stored_key,
             total_cost_usd=round(cumulative_cost, 8),
             total_latency_ms=cumulative_latency,
         )
