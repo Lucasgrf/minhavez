@@ -41,6 +41,7 @@ def test_sqlalchemy_schema_enforces_postgres_types_fk_indexes_and_zero_pii() -> 
         "subscriptions",
         "notifications",
         "pipeline_runs",
+        "magic_link_tokens",
     }
     assert set(Base.metadata.tables.keys()) == expected_tables
 
