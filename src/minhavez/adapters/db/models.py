@@ -118,6 +118,7 @@ class ActModel(Base):
             "domain_effect IN ('not_applied', 'applied', 'reverted_or_superseded')",
             name="ck_acts_domain_effect",
         ),
+        CheckConstraint("version >= 1", name="ck_acts_version_positive"),
         CheckConstraint("jsonb_typeof(layout_flags) = 'array'", name="ck_acts_layout_flags_jsonb"),
         Index("ix_acts_edition_id", "edition_id"),
         Index(
@@ -151,6 +152,7 @@ class ActModel(Base):
     domain_effect: Mapped[str] = mapped_column(
         Text, nullable=False, server_default=text("'not_applied'")
     )
+    version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -194,8 +196,12 @@ class ExtractionModel(Base):
     schema_version: Mapped[str] = mapped_column(Text, nullable=False)
     prompt_version: Mapped[str] = mapped_column(Text, nullable=False)
     model_key: Mapped[str] = mapped_column(Text, nullable=False)
-    payload: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
-    field_confidence: Mapped[dict[str, float] | None] = mapped_column(JSONB, nullable=True)
+    payload: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True
+    )
+    field_confidence: Mapped[dict[str, float] | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True
+    )
     validation_reasons: Mapped[list[str]] = mapped_column(
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )
@@ -262,7 +268,9 @@ class ReviewModel(Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     decision: Mapped[str] = mapped_column(Text, nullable=False)
-    correction: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
+    correction: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True
+    )
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     golden_set_candidate: Mapped[bool] = mapped_column(nullable=False, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(
@@ -507,3 +515,27 @@ class PipelineRunModel(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class MagicLinkTokenModel(Base):
+    """Single-use hashed Magic Link token for passwordless end-user authentication."""
+
+    __tablename__ = "magic_link_tokens"
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_magic_link_tokens_token_hash"),
+        Index("ix_magic_link_tokens_user_id", "user_id"),
+        Index("ix_magic_link_tokens_expires_at", "expires_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    token_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

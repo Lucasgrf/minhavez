@@ -6,6 +6,7 @@ import os
 import threading
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
 from celery.signals import worker_process_shutdown
@@ -15,6 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from minhavez.adapters.db import (
     PostgresExtractionCache,
     SqlAlchemyDailyPipelineRepository,
+    SqlAlchemyOutboxRepository,
     SqlAlchemyPipelineUnitOfWork,
     create_db_engine,
     create_session_factory,
@@ -23,12 +25,24 @@ from minhavez.adapters.db import (
 from minhavez.adapters.gemini import GeminiExtractorAdapter
 from minhavez.adapters.inlabs import InlabsDouCollector, InlabsXmlParser
 from minhavez.adapters.local_storage import LocalObjectStorage
+from minhavez.adapters.notifications import (
+    DevNullEmailAdapter,
+    NextJsRevalidationAdapter,
+    NoopRevalidationAdapter,
+    ResendEmailAdapter,
+)
 from minhavez.adapters.r2_storage import R2ObjectStorage
 from minhavez.application.daily_pipeline import DailyPipelineService
 from minhavez.application.extraction import TieredExtractionService
+from minhavez.application.outbox import OutboxDispatcherService
 from minhavez.application.queue_pipeline import QueueApplicationService
 from minhavez.domain.errors import SourceAuthError
-from minhavez.domain.ports import GazetteSourcePort, ObjectStoragePort
+from minhavez.domain.ports import (
+    EmailSenderPort,
+    GazetteSourcePort,
+    ObjectStoragePort,
+    RevalidationPort,
+)
 
 _ENGINE_LOCK = threading.Lock()
 _ENGINE_CACHE: dict[str, tuple[Engine, sessionmaker[Session]]] = {}
@@ -145,4 +159,56 @@ def build_pipeline_service_from_env(
         repo=repo,
         extraction_service=extraction_service,
         queue_service=queue_service,
+    )
+
+
+def build_email_sender_from_env() -> EmailSenderPort:
+    """Build Resend email adapter when configured; fail closed in prod-like environments."""
+    app_env = os.environ.get("APP_ENV", "development").strip().lower()
+    is_prod_like = app_env in {"staging", "production", "prod"}
+    api_key = os.environ.get("RESEND_API_KEY", "")
+    from_address = os.environ.get("EMAIL_FROM_ADDRESS", "alertas@example.com")
+    if _is_configured(api_key):
+        return ResendEmailAdapter(api_key=api_key, from_address=from_address)
+    if is_prod_like:
+        raise SourceAuthError("Valid RESEND_API_KEY is required in staging/production.")
+    return DevNullEmailAdapter()
+
+
+def build_revalidator_from_env() -> RevalidationPort:
+    """Build Next.js ISR revalidation adapter when configured; fail closed in prod-like env."""
+    app_env = os.environ.get("APP_ENV", "development").strip().lower()
+    is_prod_like = app_env in {"staging", "production", "prod"}
+    raw_base_url = os.environ.get("FRONTEND_BASE_URL", "").strip()
+    secret = os.environ.get("REVALIDATION_SECRET", "")
+    if is_prod_like:
+        parsed = urlparse(raw_base_url)
+        host = (parsed.hostname or "").lower()
+        if (
+            not raw_base_url
+            or not _is_configured(secret)
+            or parsed.scheme != "https"
+            or host in {"", "localhost", "127.0.0.1", "::1"}
+        ):
+            raise SourceAuthError(
+                "Valid HTTPS non-localhost FRONTEND_BASE_URL and REVALIDATION_SECRET are required."
+            )
+        return NextJsRevalidationAdapter(frontend_base_url=raw_base_url, revalidation_secret=secret)
+
+    base_url = raw_base_url or "http://localhost:3000"
+    if _is_configured(secret) and _is_configured(base_url):
+        return NextJsRevalidationAdapter(frontend_base_url=base_url, revalidation_secret=secret)
+    return NoopRevalidationAdapter()
+
+
+def build_outbox_dispatcher_from_env(*, database_url: str | None = None) -> OutboxDispatcherService:
+    """Wire OutboxDispatcherService from environment configuration."""
+    resolved_db = (database_url or os.environ.get("DATABASE_URL") or "").strip()
+    if not resolved_db:
+        raise RuntimeError("DATABASE_URL environment variable is required to build outbox.")
+    session_factory = get_cached_session_factory(resolved_db)
+    return OutboxDispatcherService(
+        repository=SqlAlchemyOutboxRepository(session_factory),
+        email_sender=build_email_sender_from_env(),
+        revalidator=build_revalidator_from_env(),
     )

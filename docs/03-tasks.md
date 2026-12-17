@@ -65,26 +65,26 @@ M1–M8 check-boxes indicate upcoming implementation work. Ordering follows mile
 ## M3 — MVP Product
 
 ### Backend & Domain
-- [ ] Build FastAPI `/api/v1` endpoints for public exam/track queries and aggregated history (allowlist DTOs).
-- [ ] Implement transactional queue updates linked to approved acts with append-only history.
-- [ ] Implement user authentication, private subscriptions, and server-side ownership checks (anti-IDOR).
-- [ ] Implement role-based authorization for the review console.
-- [ ] Implement idempotent account/data deletion and immediate alert suppression.
-- [ ] Enforce strict isolation across public, private account, and admin review scopes.
+- [x] Build FastAPI `/api/v1` endpoints for public exam/track queries and aggregated history (allowlist DTOs).
+- [x] Implement transactional queue updates linked to approved acts with append-only history.
+- [x] Implement user authentication, private subscriptions, and server-side ownership checks (anti-IDOR).
+- [x] Implement role-based authorization for the review console.
+- [x] Implement idempotent account/data deletion and immediate alert suppression.
+- [x] Enforce strict isolation across public, private account, and admin review scopes.
 
 ### Review Console
-- [ ] Implement review queue API and state transitions (`pending_review` -> `approved` / `rejected`).
+- [x] Implement review queue API and state transitions (`pending_review` -> `approved` / `rejected`).
 - [ ] Build side-by-side UI comparing verbatim `trecho_fonte` with extracted structured JSON (`pt-BR` operator UI).
-- [ ] Persist reviewer corrections with immutable audit trail.
-- [ ] Flag human-corrected acts as candidates for future Golden Set curation (never auto-merged).
+- [x] Persist reviewer corrections with immutable audit trail.
+- [x] Flag human-corrected acts as candidates for future Golden Set curation (never auto-merged).
 
 ### Frontend & Notifications
 - [ ] Build Next.js App Router SSR/ISR public pages per exam/track with aggregated rank and official link (`pt-BR` UI, zero PII).
 - [ ] Add automated tests proving zero candidate names render on indexable pages or SEO metadata.
 - [ ] Build user subscription flow (exam, role/track, rank, email alert preferences).
-- [ ] Implement outbox email alerts with direct official URL and `pt-BR` source confirmation notice.
-- [ ] Enforce notification deduplication and reconciliation for unknown provider timeouts.
-- [ ] Trigger on-demand Next.js ISR revalidation after approved queue mutations.
+- [x] Implement outbox email alerts with direct official URL and `pt-BR` source confirmation notice.
+- [x] Enforce notification deduplication and reconciliation for unknown provider timeouts.
+- [x] Trigger on-demand Next.js ISR revalidation after approved queue mutations.
 
 **Acceptance:** First end-to-end subscription receives an accurate alert, public page updates via ISR, and zero PII leaks.  
 **Dependencies:** M2 and Stage A privacy/alert decisions.

@@ -81,6 +81,11 @@ def create_celery_app(
                 "schedule": crontab(minute=0, hour=13, day_of_week="1-5"),
                 "kwargs": {"section": "DO2"},
             },
+            "dispatch-outbox-every-minute": {
+                "task": "minhavez.dispatch_pending_outbox",
+                "schedule": timedelta(seconds=60),
+                "kwargs": {"limit": 50},
+            },
         },
     )
     return app
