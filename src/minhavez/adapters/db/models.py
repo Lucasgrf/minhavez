@@ -118,6 +118,7 @@ class ActModel(Base):
             "domain_effect IN ('not_applied', 'applied', 'reverted_or_superseded')",
             name="ck_acts_domain_effect",
         ),
+        CheckConstraint("jsonb_typeof(layout_flags) = 'array'", name="ck_acts_layout_flags_jsonb"),
         Index("ix_acts_edition_id", "edition_id"),
         Index(
             "ix_acts_pending_review",
@@ -138,6 +139,9 @@ class ActModel(Base):
     official_url: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("''"))
     source_excerpt: Mapped[str] = mapped_column(Text, nullable=False)
     normalized_text: Mapped[str] = mapped_column(Text, nullable=False)
+    layout_flags: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
     extraction_status: Mapped[str] = mapped_column(
         Text, nullable=False, server_default=text("'not_started'")
     )

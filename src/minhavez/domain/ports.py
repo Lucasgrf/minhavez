@@ -9,15 +9,19 @@ from typing import Protocol, Self
 
 from pydantic import BaseModel, Field
 
-from minhavez.domain.extraction import ActExtraction
+from minhavez.domain.extraction import ActExtraction, ValidationResult
 from minhavez.domain.models import (
+    CandidateActHint,
     EditionMetadata,
     GazetteSection,
     RawEditionArtifact,
     RawGazetteArticle,
+    SegmentedAct,
 )
 from minhavez.domain.queue import (
     DomainEffect,
+    ExtractionStatus,
+    IngestionStatus,
     OutboxEventSpec,
     QualityDecision,
     QueueMovement,
@@ -225,3 +229,115 @@ class PipelineUnitOfWorkPort(Protocol):
     def commit(self) -> None: ...
 
     def rollback(self) -> None: ...
+
+
+class PersistedActForExtraction(BaseModel):
+    """Hydrated segmented act loaded from PostgreSQL for LLM extraction stage."""
+
+    act_id: str
+    edition_id: str
+    section: GazetteSection = GazetteSection.DO2
+    publication_date: date
+    official_url: str
+    normalized_text: str
+    act_hint: CandidateActHint
+    layout_flags: list[str] = Field(default_factory=list)
+    extraction_status: ExtractionStatus
+    quality_decision: QualityDecision
+    stable_key: str
+
+
+class EditionIngestStageResult(BaseModel):
+    """Zero-PII outcome summary from ingesting one gazette edition."""
+
+    source_key: str
+    section: GazetteSection
+    publication_date: date
+    published: bool
+    edition_id: str | None = None
+    newly_persisted_edition: bool = False
+    act_ids_pending_extraction: list[str] = Field(default_factory=list)
+    total_segmented: int = 0
+    relevant_count: int = 0
+    needs_llm_triage_count: int = 0
+
+
+class ExtractActStageResult(BaseModel):
+    """Zero-PII outcome summary from extracting and validating one persisted act."""
+
+    act_id: str
+    already_completed: bool = False
+    extraction_status: ExtractionStatus
+    quality_decision: QualityDecision
+    cost_usd: float = 0.0
+
+
+class DailyPipelineRepositoryPort(Protocol):
+    """Port for PostgreSQL edition/act checkpointing and step-level audit logging."""
+
+    def start_pipeline_run(
+        self,
+        *,
+        edition_id: str | None,
+        correlation_id: str,
+        stage: str,
+        metadata_json: dict[str, object] | None = None,
+    ) -> str:
+        """Record start of one pipeline stage and return its opaque `run_id`."""
+        ...
+
+    def finish_pipeline_run(
+        self,
+        run_id: str,
+        *,
+        status: str,
+        edition_id: str | None = None,
+        error_message: str | None = None,
+        metadata_json: dict[str, object] | None = None,
+    ) -> None:
+        """Finalize a `pipeline_runs` row merging metadata cleanly."""
+        ...
+
+    def upsert_source_and_edition(
+        self,
+        *,
+        adapter_key: str,
+        source_name: str,
+        section: GazetteSection,
+        publication_date: date,
+        official_url: str,
+        content_hash: str,
+        object_key: str,
+        article_count: int,
+    ) -> tuple[str, bool]:
+        """Idempotently persist source + edition metadata and return `(edition_id, created)`."""
+        ...
+
+    def persist_segmented_acts(self, edition_id: str, acts: list[SegmentedAct]) -> list[str]:
+        """Persist `RELEVANT`/`NEEDS_LLM_TRIAGE` acts and return act IDs not yet extracted."""
+        ...
+
+    def mark_edition_ingestion_status(self, edition_id: str, status: IngestionStatus) -> None:
+        """Update `editions.ingestion_status` atomically."""
+        ...
+
+    def get_act_for_extraction(self, act_id: str) -> PersistedActForExtraction | None:
+        """Load one persisted act and its checkpoint state."""
+        ...
+
+    def record_extraction_and_update_act(
+        self,
+        *,
+        act_id: str,
+        cache_key: str | None,
+        invocation: LlmInvocationResult,
+        validation: ValidationResult | None,
+        extraction_status: ExtractionStatus,
+        quality_decision: QualityDecision,
+    ) -> None:
+        """Persist an `extractions` row and update `acts.extraction_status` & `quality_decision`."""
+        ...
+
+    def count_editions_and_acts(self) -> tuple[int, int]:
+        """Return total persisted `(editions_count, acts_count)` for operational reporting."""
+        ...
