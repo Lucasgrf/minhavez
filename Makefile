@@ -25,7 +25,7 @@ test:
 	$(UV_RUN) pytest
 
 test-db:
-	DATABASE_URL="$${DATABASE_URL:-postgresql+psycopg://minhavez:minhavez_local_dev_only@localhost:5432/minhavez}" $(UV_RUN) pytest tests/test_m2_postgres_integration.py -v
+	DATABASE_URL="$${DATABASE_URL:-postgresql+psycopg://minhavez:minhavez_local_dev_only@localhost:5432/minhavez}" REDIS_URL="$${REDIS_URL:-redis://localhost:6379/0}" $(UV_RUN) pytest tests/test_m2_postgres_integration.py tests/test_m2_redis_postgres_integration.py -v
 
 migrate:
 	DATABASE_URL="$${DATABASE_URL:-postgresql+psycopg://minhavez:minhavez_local_dev_only@localhost:5432/minhavez}" $(UV_RUN) alembic upgrade head
